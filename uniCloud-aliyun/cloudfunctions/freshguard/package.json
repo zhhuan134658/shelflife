@@ -1,6 +1,10 @@
 {
    "name": "freshguard",
-   "version": "1.0.0",
+   "version": "2.0.0",
    "description": "鲜活区间物品与设置云对象",
-   "main": "index.obj.js"
+   "main": "index.obj.js",
+   "dependencies": {
+      "uni-id-common": "file:../common/uni-id-common",
+      "uni-config-center": "file:../common/uni-config-center"
+   }
 }

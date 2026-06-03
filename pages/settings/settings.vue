@@ -10,6 +10,29 @@
 
       <scroll-view class="settings-scroll" scroll-y>
          <view class="section">
+            <text class="section-title">账号</text>
+            <view class="card">
+               <view class="row">
+                  <view>
+                     <text class="row-title">{{
+                        userInfo.nickname || userInfo.username || '用户'
+                     }}</text>
+                     <text class="row-desc"
+                        >用户名：{{ userInfo.username || '-' }}</text
+                     >
+                  </view>
+                  <view class="avatar-wrap">
+                     <text class="avatar-text">{{
+                        (userInfo.nickname || userInfo.username || 'U')
+                           .charAt(0)
+                           .toUpperCase()
+                     }}</text>
+                  </view>
+               </view>
+            </view>
+         </view>
+
+         <view class="section">
             <text class="section-title">主题色</text>
             <view class="card theme-card">
                <text class="theme-current">当前：{{ theme.name }}</text>
@@ -76,12 +99,13 @@
                <text class="about-line">· 绿色：距离过期较远</text>
                <text class="about-line">· 橙色：进入您设定的提醒天数</text>
                <text class="about-line">· 红色：已经过期</text>
-               <text class="about-line muted">数据保存在本机，不上传云端</text>
+               <text class="about-line muted">数据云端同步，多设备共享</text>
             </view>
          </view>
 
          <view class="danger-zone">
             <button class="btn-clear" @tap="clearAll">清空全部数据</button>
+            <button class="btn-logout" @tap="onLogout">退出登录</button>
          </view>
       </scroll-view>
    </view>
@@ -92,10 +116,17 @@ import { ref, reactive } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { getSettings, saveSettings, clearAllItems } from '@/utils/storage.js';
 import { useTheme, applyTheme } from '@/utils/theme.js';
+import {
+   logout,
+   getCachedUserInfo,
+   fetchUserInfo,
+   goToLogin,
+} from '@/utils/auth.js';
 
 const { theme, themeVars, THEMES } = useTheme();
 
 const statusBarHeight = ref(20);
+const userInfo = ref({});
 const settings = reactive({
    defaultRemindDays: 7,
    enableNotify: true,
@@ -145,6 +176,19 @@ function goBack() {
    uni.navigateBack();
 }
 
+function onLogout() {
+   uni.showModal({
+      title: '退出登录',
+      content: '退出后需要重新登录才能查看数据',
+      success: (res) => {
+         if (res.confirm) {
+            logout();
+            goToLogin();
+         }
+      },
+   });
+}
+
 function clearAll() {
    uni.showModal({
       title: '清空数据',
@@ -166,7 +210,11 @@ function clearAll() {
 onLoad(async () => {
    const sys = uni.getSystemInfoSync();
    statusBarHeight.value = sys.statusBarHeight || 20;
+   userInfo.value = getCachedUserInfo() || {};
    await loadSettings();
+   // 尝试拉取最新用户信息
+   const info = await fetchUserInfo();
+   if (info) userInfo.value = info;
 });
 
 onShow(loadSettings);
@@ -368,5 +416,31 @@ onShow(loadSettings);
    font-size: 30rpx;
    border-radius: 24rpx;
    border: 2rpx solid #fecaca;
+   margin-bottom: 20rpx;
+}
+
+.btn-logout {
+   background: #fff;
+   color: #64748b;
+   font-size: 30rpx;
+   border-radius: 24rpx;
+   border: 2rpx solid #e2e8f0;
+}
+
+.avatar-wrap {
+   width: 80rpx;
+   height: 80rpx;
+   border-radius: 50%;
+   background: linear-gradient(135deg, #0d9488, #14b8a6);
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   flex-shrink: 0;
+}
+
+.avatar-text {
+   color: #fff;
+   font-size: 36rpx;
+   font-weight: 700;
 }
 </style>

@@ -1,0 +1,10 @@
+{
+   "passwordSecret": "freshguard-pwd-secret-2024",
+   "tokenSecret": "freshguard-token-secret-2024",
+   "tokenExpiresIn": 604800,
+   "tokenExpiresThreshold": 86400,
+   "passwordErrorLimit": 6,
+   "passwordErrorRetryTime": 3600,
+   "autoSetInviteCode": false,
+   "forceInviteCode": false
+}

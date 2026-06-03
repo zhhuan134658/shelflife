@@ -8,6 +8,13 @@
          }
       },
       {
+         "path": "pages/login/login",
+         "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "登录"
+         }
+      },
+      {
          "path": "pages/add/add",
          "style": {
             "navigationStyle": "custom",
