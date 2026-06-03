@@ -1,34 +1,78 @@
-/** 拍照 / 相册选择与图片持久化（支持多张） */
+/** 拍照 / 相册选择与云存储上传（支持多张） */
+import { getDeviceId } from './deviceId.js'
 
 export const MAX_PHOTOS = 9
 
-/**
- * 将临时图片保存为持久路径
- * @returns {Promise<string>}
- */
-export function persistImage(tempPath) {
-	return new Promise((resolve) => {
-		if (!tempPath) {
-			resolve('')
-			return
-		}
-		uni.saveFile({
-			tempFilePath: tempPath,
-			success: (res) => resolve(res.savedFilePath),
-			fail: () => resolve(tempPath)
-		})
-	})
+export function isCloudFile(filePath) {
+	if (!filePath) return false
+	const s = String(filePath)
+	return s.startsWith('cloud://') || s.startsWith('https://') || s.startsWith('http://')
 }
 
-/** 批量持久化 */
+/**
+ * 上传临时图片到 uniCloud 云存储
+ * @returns {Promise<string>} fileID
+ */
+export async function uploadPhotoToCloud(tempPath) {
+	if (!tempPath) return ''
+	const ownerId = getDeviceId()
+	const extMatch = String(tempPath).match(/\.(\w+)(?:\?|$)/)
+	const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg'
+	const safeExt = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext) ? ext : 'jpg'
+	const cloudPath = `freshguard/${ownerId}/${Date.now()}_${Math.random().toString(36).slice(2, 9)}.${safeExt}`
+	const res = await uniCloud.uploadFile({
+		filePath: tempPath,
+		cloudPath
+	})
+	return res.fileID || ''
+}
+
+/** 单张：临时路径上传云端；已是 cloud/https 则原样返回 */
+export async function persistImage(tempPath) {
+	if (!tempPath) return ''
+	if (isCloudFile(tempPath)) return tempPath
+	try {
+		return await uploadPhotoToCloud(tempPath)
+	} catch (e) {
+		console.error('uploadPhotoToCloud', e)
+		uni.showToast({ title: '图片上传失败', icon: 'none' })
+		return ''
+	}
+}
+
+/** 批量上传 */
 export async function persistImages(tempPaths) {
-	const results = await Promise.all(tempPaths.map((p) => persistImage(p)))
+	const results = await Promise.all((tempPaths || []).map((p) => persistImage(p)))
 	return results.filter(Boolean)
 }
 
-/** 删除已保存的本地图片（失败时静默） */
-export function removeSavedImage(filePath) {
+/** 删除云文件或旧版本地文件 */
+export async function removeCloudFile(filePath) {
 	if (!filePath) return
+	if (isCloudFile(filePath)) {
+		try {
+			await uniCloud.deleteFile({ fileList: [filePath] })
+		} catch {
+			/* ignore */
+		}
+		return
+	}
+	removeSavedImage(filePath)
+}
+
+export function removeSavedImages(filePaths) {
+	;(filePaths || []).forEach((p) => {
+		if (isCloudFile(p)) {
+			uniCloud.deleteFile({ fileList: [p] }).catch(() => {})
+		} else {
+			removeSavedImage(p)
+		}
+	})
+}
+
+/** 删除已保存的本地图片（迁移前遗留） */
+export function removeSavedImage(filePath) {
+	if (!filePath || isCloudFile(filePath)) return
 	uni.getSavedFileInfo({
 		filePath,
 		success: () => {
@@ -38,15 +82,8 @@ export function removeSavedImage(filePath) {
 	})
 }
 
-export function removeSavedImages(filePaths) {
-	;(filePaths || []).forEach(removeSavedImage)
-}
-
 /**
- * 选择多张图片
- * @param {'camera'|'album'} sourceType
- * @param {number} count 最多选择张数
- * @returns {Promise<string[]>}
+ * 选择多张图片并上传云存储
  */
 export function choosePhotos(sourceType, count = 1) {
 	const pickCount = Math.min(Math.max(1, count), MAX_PHOTOS)
@@ -63,6 +100,10 @@ export function choosePhotos(sourceType, count = 1) {
 				}
 				try {
 					const saved = await persistImages(temps)
+					if (!saved.length) {
+						reject(new Error('upload failed'))
+						return
+					}
 					resolve(saved)
 				} catch (e) {
 					reject(e)
@@ -79,11 +120,6 @@ export function choosePhotos(sourceType, count = 1) {
 	})
 }
 
-/**
- * 弹出：拍照 / 相册，追加图片
- * @param {number} currentCount 已有张数
- * @returns {Promise<string[]>}
- */
 export function pickPhotosWithAction(currentCount = 0) {
 	const remain = MAX_PHOTOS - currentCount
 	if (remain <= 0) {
@@ -111,7 +147,6 @@ export function pickPhotosWithAction(currentCount = 0) {
 	})
 }
 
-/** 全屏预览（支持多图） */
 export function previewPhotos(urls, current) {
 	const list = (urls || []).filter(Boolean)
 	if (!list.length) return
@@ -121,7 +156,6 @@ export function previewPhotos(urls, current) {
 	})
 }
 
-/** 兼容旧版单图字段 */
 export function normalizePhotos(item) {
 	if (!item) return []
 	if (Array.isArray(item.photos) && item.photos.length) {

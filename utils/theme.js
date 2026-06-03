@@ -125,18 +125,28 @@ export const themeVars = computed(() => {
 	}
 })
 
-export function loadThemeFromSettings() {
-	const s = getSettings()
-	themeId.value = s.themeId || 'teal'
+export async function loadThemeFromSettings() {
+	try {
+		const s = await getSettings()
+		themeId.value = s.themeId || 'teal'
+	} catch {
+		themeId.value = 'teal'
+	}
 }
 
-export function applyTheme(id) {
+export async function applyTheme(id) {
 	themeId.value = id
-	saveSettings({ themeId: id })
+	try {
+		await saveSettings({ themeId: id })
+	} catch {
+		/* ignore */
+	}
 }
 
 /** 页面内调用：自动 onShow 刷新主题 */
 export function useTheme() {
-	onShow(() => loadThemeFromSettings())
+	onShow(() => {
+		loadThemeFromSettings()
+	})
 	return { theme, themeVars, THEMES, applyTheme, loadTheme: loadThemeFromSettings }
 }

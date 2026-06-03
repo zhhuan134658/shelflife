@@ -5,10 +5,10 @@ import { loadThemeFromSettings } from './utils/theme.js'
 export default {
 	onLaunch() {
 		loadThemeFromSettings()
-		checkAndShowReminders()
 	},
 	onShow() {
 		loadThemeFromSettings()
+		// 仅 onShow 检查提醒（冷启动也会触发，避免与 onLaunch 重复弹窗）
 		checkAndShowReminders()
 	}
 }

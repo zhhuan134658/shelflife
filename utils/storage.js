@@ -1,9 +1,14 @@
 import { daysUntilExpiry, getExpiryStatus } from './date.js'
-import { removeSavedImages, normalizePhotos } from './photo.js'
+import { normalizePhotos, removeSavedImages } from './photo.js'
+import { getDeviceId } from './deviceId.js'
 
-const ITEMS_KEY = 'freshguard_items'
-const SETTINGS_KEY = 'freshguard_settings'
-const REMINDED_KEY = 'freshguard_reminded_today'
+/** 清理旧版本地数据键（仅执行一次） */
+const LEGACY_KEYS = [
+	'freshguard_items',
+	'freshguard_settings',
+	'freshguard_cloud_migrated',
+	'freshguard_reminded_today'
+]
 
 export const CATEGORIES = [
 	{ id: 'food', name: '食品', icon: '🥗', color: '#2DD4BF' },
@@ -19,58 +24,118 @@ const DEFAULT_SETTINGS = {
 	themeId: 'teal'
 }
 
-export function getSettings() {
-	try {
-		const raw = uni.getStorageSync(SETTINGS_KEY)
-		return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS }
-	} catch {
-		return { ...DEFAULT_SETTINGS }
+let _freshguard = null
+let _legacyCleared = false
+/** 今日已提醒（仅当前运行周期，不写本地） */
+let _remindedDate = ''
+let _remindedIds = []
+
+function getFreshguard() {
+	if (!_freshguard) {
+		_freshguard = uniCloud.importObject('freshguard', { customUI: true })
+	}
+	return _freshguard
+}
+
+function ownerId() {
+	return getDeviceId()
+}
+
+function handleCloudError(e, fallbackMsg = '操作失败') {
+	console.error('[freshguard]', e)
+	const raw = e?.errMsg || e?.message || fallbackMsg
+	const msg = String(raw).includes('mongo_cell_decision_not_found')
+		? '请先上传 DB Schema 并部署 freshguard 云对象'
+		: raw
+	uni.showToast({ title: String(msg).slice(0, 24), icon: 'none', duration: 3000 })
+	throw e
+}
+
+function clearLegacyLocalStorage() {
+	if (_legacyCleared) return
+	_legacyCleared = true
+	for (const key of LEGACY_KEYS) {
+		try {
+			uni.removeStorageSync(key)
+		} catch {
+			/* ignore */
+		}
 	}
 }
 
-export function saveSettings(settings) {
-	uni.setStorageSync(SETTINGS_KEY, JSON.stringify({ ...getSettings(), ...settings }))
-}
-
-export function getItems() {
+export async function getSettings() {
+	clearLegacyLocalStorage()
 	try {
-		const raw = uni.getStorageSync(ITEMS_KEY)
-		return raw ? JSON.parse(raw) : []
-	} catch {
-		return []
+		const res = await getFreshguard().getSettings(ownerId())
+		return { ...DEFAULT_SETTINGS, ...(res.data || {}) }
+	} catch (e) {
+		handleCloudError(e, '加载设置失败')
 	}
 }
 
-export function saveItems(items) {
-	uni.setStorageSync(ITEMS_KEY, JSON.stringify(items))
+export async function saveSettings(settings) {
+	clearLegacyLocalStorage()
+	try {
+		const res = await getFreshguard().saveSettings(ownerId(), settings)
+		return { ...DEFAULT_SETTINGS, ...(res.data || settings) }
+	} catch (e) {
+		handleCloudError(e, '保存设置失败')
+	}
 }
 
-export function getItemById(id) {
-	return getItems().find((item) => item.id === id) || null
+export async function getItems() {
+	clearLegacyLocalStorage()
+	try {
+		const res = await getFreshguard().list(ownerId())
+		return res.data || []
+	} catch (e) {
+		handleCloudError(e, '加载物品失败')
+	}
 }
 
-export function upsertItem(item) {
-	const items = getItems()
-	const idx = items.findIndex((i) => i.id === item.id)
-	if (idx >= 0) items[idx] = item
-	else items.unshift(item)
-	saveItems(items)
-	return item
+export async function getItemById(id) {
+	clearLegacyLocalStorage()
+	try {
+		const res = await getFreshguard().getById(ownerId(), id)
+		return res.data || null
+	} catch (e) {
+		handleCloudError(e, '加载失败')
+	}
 }
 
-export function deleteItem(id) {
-	const items = getItems()
-	const target = items.find((i) => i.id === id)
-	removeSavedImages(normalizePhotos(target))
-	saveItems(items.filter((i) => i.id !== id))
+export async function upsertItem(item) {
+	clearLegacyLocalStorage()
+	try {
+		const res = await getFreshguard().upsert(ownerId(), item)
+		return res.data || item
+	} catch (e) {
+		handleCloudError(e, '保存失败')
+	}
+}
+
+export async function deleteItem(id) {
+	clearLegacyLocalStorage()
+	try {
+		await getFreshguard().remove(ownerId(), id)
+	} catch (e) {
+		handleCloudError(e, '删除失败')
+	}
+}
+
+export async function clearAllItems() {
+	clearLegacyLocalStorage()
+	try {
+		await getFreshguard().clearAll(ownerId())
+	} catch (e) {
+		handleCloudError(e, '清空失败')
+	}
 }
 
 export function generateId() {
 	return `item_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
 }
 
-export function enrichItem(item) {
-	const settings = getSettings()
+export function enrichItem(item, settings = DEFAULT_SETTINGS) {
 	const remindDays = item.remindDays ?? settings.defaultRemindDays
 	const days = daysUntilExpiry(item.expiryDate)
 	const status = getExpiryStatus(item.expiryDate, remindDays)
@@ -87,12 +152,13 @@ export function enrichItem(item) {
 	}
 }
 
-export function getEnrichedItems() {
-	return getItems().map(enrichItem).sort((a, b) => a.daysLeft - b.daysLeft)
+export async function getEnrichedItems() {
+	const [items, settings] = await Promise.all([getItems(), getSettings()])
+	return items.map((item) => enrichItem(item, settings)).sort((a, b) => a.daysLeft - b.daysLeft)
 }
 
-export function getStats() {
-	const items = getEnrichedItems()
+export async function getStats() {
+	const items = await getEnrichedItems()
 	return {
 		total: items.length,
 		warning: items.filter((i) => i.status === 'warning').length,
@@ -101,21 +167,15 @@ export function getStats() {
 	}
 }
 
-/** 需要提醒且今日尚未弹窗的物品 */
-export function getItemsNeedRemind() {
-	const settings = getSettings()
+export async function getItemsNeedRemind() {
+	const settings = await getSettings()
 	if (!settings.enableNotify) return []
-	const today = new Date().toDateString()
-	let reminded = []
-	try {
-		const raw = uni.getStorageSync(REMINDED_KEY)
-		if (raw) {
-			const data = JSON.parse(raw)
-			if (data.date === today) reminded = data.ids || []
-		}
-	} catch { /* ignore */ }
 
-	return getEnrichedItems().filter(
+	const today = new Date().toDateString()
+	const reminded = _remindedDate === today ? _remindedIds : []
+
+	const items = await getEnrichedItems()
+	return items.filter(
 		(item) =>
 			(item.status === 'warning' || item.status === 'expired') &&
 			!reminded.includes(item.id)
@@ -124,16 +184,14 @@ export function getItemsNeedRemind() {
 
 export function markReminded(itemIds) {
 	const today = new Date().toDateString()
-	let ids = []
-	try {
-		const raw = uni.getStorageSync(REMINDED_KEY)
-		if (raw) {
-			const data = JSON.parse(raw)
-			if (data.date === today) ids = data.ids || []
-		}
-	} catch { /* ignore */ }
-	uni.setStorageSync(
-		REMINDED_KEY,
-		JSON.stringify({ date: today, ids: [...new Set([...ids, ...itemIds])] })
-	)
+	if (_remindedDate !== today) {
+		_remindedDate = today
+		_remindedIds = []
+	}
+	_remindedIds = [...new Set([..._remindedIds, ...itemIds])]
+}
+
+/** 列表页 onShow 时从云端重新拉取 */
+export async function reloadItems() {
+	return getItems()
 }

@@ -1,0 +1,6 @@
+{
+   "name": "freshguard",
+   "version": "1.0.0",
+   "description": "鲜活区间物品与设置云对象",
+   "main": "index.obj.js"
+}

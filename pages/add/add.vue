@@ -142,7 +142,7 @@ import {
 	MAX_PHOTOS,
 	pickPhotosWithAction,
 	previewPhotos,
-	removeSavedImage,
+	removeCloudFile,
 	normalizePhotos
 } from '@/utils/photo.js'
 import { useTheme } from '@/utils/theme.js'
@@ -208,14 +208,14 @@ function previewAt(index) {
 
 function removePhotoAt(index) {
 	const path = form.value.photos[index]
-	if (path) removeSavedImage(path)
+	if (path) removeCloudFile(path)
 	form.value.photos = form.value.photos.filter((_, i) => i !== index)
 }
 
 function cleanupRemovedPhotos() {
 	const current = form.value.photos
 	initialPhotos.forEach((p) => {
-		if (!current.includes(p)) removeSavedImage(p)
+		if (!current.includes(p)) removeCloudFile(p)
 	})
 }
 
@@ -231,9 +231,18 @@ function validate() {
 	return true
 }
 
-function onSave() {
+async function onSave() {
 	if (!validate()) return
 	cleanupRemovedPhotos()
+	let createdAt = Date.now()
+	if (isEdit.value) {
+		try {
+			const existing = await getItemById(editId.value)
+			if (existing?.createdAt) createdAt = existing.createdAt
+		} catch {
+			/* ignore */
+		}
+	}
 	const item = {
 		id: isEdit.value ? editId.value : generateId(),
 		name: form.value.name.trim(),
@@ -242,23 +251,31 @@ function onSave() {
 		remindDays: form.value.remindDays,
 		note: form.value.note.trim(),
 		photos: [...form.value.photos],
-		createdAt: isEdit.value ? (getItemById(editId.value)?.createdAt || Date.now()) : Date.now(),
+		createdAt,
 		updatedAt: Date.now()
 	}
-	upsertItem(item)
-	uni.showToast({ title: '保存成功', icon: 'success' })
-	setTimeout(() => uni.navigateBack(), 500)
+	try {
+		await upsertItem(item)
+		uni.showToast({ title: '保存成功', icon: 'success' })
+		setTimeout(() => uni.navigateBack(), 500)
+	} catch {
+		/* ignore */
+	}
 }
 
 function onDelete() {
 	uni.showModal({
 		title: '删除确认',
 		content: '确定删除该物品吗？',
-		success: (res) => {
+		success: async (res) => {
 			if (res.confirm) {
-				deleteItem(editId.value)
-				uni.showToast({ title: '已删除', icon: 'none' })
-				setTimeout(() => uni.navigateBack(), 400)
+				try {
+					await deleteItem(editId.value)
+					uni.showToast({ title: '已删除', icon: 'none' })
+					setTimeout(() => uni.navigateBack(), 400)
+				} catch {
+					/* ignore */
+				}
 			}
 		}
 	})
@@ -273,27 +290,31 @@ function calcScrollHeight() {
 	scrollHeight.value = sys.windowHeight - navBarPx - footerPx
 }
 
-onLoad((query) => {
+onLoad(async (query) => {
 	calcScrollHeight()
-	const settings = getSettings()
-	form.value.remindDays = settings.defaultRemindDays
+	try {
+		const settings = await getSettings()
+		form.value.remindDays = settings.defaultRemindDays
 
-	if (query.id) {
-		isEdit.value = true
-		editId.value = query.id
-		const item = getItemById(query.id)
-		if (item) {
-			const photos = normalizePhotos(item)
-			form.value = {
-				name: item.name,
-				categoryId: item.categoryId || 'food',
-				expiryDate: item.expiryDate,
-				remindDays: item.remindDays ?? settings.defaultRemindDays,
-				note: item.note || '',
-				photos: [...photos]
+		if (query.id) {
+			isEdit.value = true
+			editId.value = query.id
+			const item = await getItemById(query.id)
+			if (item) {
+				const photos = normalizePhotos(item)
+				form.value = {
+					name: item.name,
+					categoryId: item.categoryId || 'food',
+					expiryDate: item.expiryDate,
+					remindDays: item.remindDays ?? settings.defaultRemindDays,
+					note: item.note || '',
+					photos: [...photos]
+				}
+				initialPhotos = [...photos]
 			}
-			initialPhotos = [...photos]
 		}
+	} catch {
+		/* ignore */
 	}
 })
 </script>
