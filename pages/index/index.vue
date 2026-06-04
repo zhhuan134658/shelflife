@@ -7,7 +7,7 @@
                <text class="brand-icon">🌿</text>
                <view>
                   <text class="brand-title">鲜活区间</text>
-                  <text class="brand-sub">保质期管家</text>
+                  <!-- <text class="brand-sub">保质期管家</text> -->
                </view>
             </view>
             <view class="header-actions">
