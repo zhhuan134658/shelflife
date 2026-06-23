@@ -36,6 +36,10 @@
          "bsonType": "string",
          "title": "主题 ID"
       },
+      "customHue": {
+         "bsonType": "int",
+         "title": "自定义主题色相值(0-360)"
+      },
       "updatedAt": {
          "bsonType": "timestamp"
       }

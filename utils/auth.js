@@ -137,6 +137,40 @@ export async function fetchUserInfo() {
    }
 }
 
+/**
+ * 更新用户资料（昵称/头像）
+ * @param {{ nickname?: string, avatar?: string }} profile
+ * @returns {Promise<object>} 更新后的用户信息
+ */
+export async function updateProfile(profile) {
+   const fg = getFreshguard();
+   const res = await fg.updateProfile(profile);
+   cacheUserInfo(res.data);
+   return res.data;
+}
+
+/**
+ * 上传头像到云存储
+ * @param {string} tempPath 临时图片路径
+ * @returns {Promise<string>} 云存储 fileID
+ */
+export async function uploadAvatar(tempPath) {
+   if (!tempPath) return '';
+   const userInfo = getCachedUserInfo();
+   const userPath = userInfo?.uid || 'guest';
+   const extMatch = String(tempPath).match(/\.(\w+)(?:\?|$)/);
+   const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+   const safeExt = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)
+      ? ext
+      : 'jpg';
+   const cloudPath = `freshguard/${userPath}/avatar_${Date.now()}.${safeExt}`;
+   const res = await uniCloud.uploadFile({
+      filePath: tempPath,
+      cloudPath,
+   });
+   return res.fileID || '';
+}
+
 /** 跳转到登录页 */
 export function goToLogin() {
    uni.reLaunch({ url: '/pages/login/login' });

@@ -230,6 +230,45 @@ module.exports = {
       return { data: { uid: this.uid, ...user } };
    },
 
+   /** 更新用户资料（昵称/头像） */
+   async updateProfile({ nickname, avatar }) {
+      const updateData = {};
+      if (nickname !== undefined) {
+         const trimmed = String(nickname).trim();
+         if (!trimmed) {
+            const err = new Error('昵称不能为空');
+            err.errCode = 'NICKNAME_EMPTY';
+            throw err;
+         }
+         if (trimmed.length > 20) {
+            const err = new Error('昵称不能超过20个字符');
+            err.errCode = 'NICKNAME_TOO_LONG';
+            throw err;
+         }
+         updateData.nickname = trimmed;
+      }
+      if (avatar !== undefined) {
+         updateData.avatar = String(avatar).trim();
+      }
+      if (!Object.keys(updateData).length) {
+         const err = new Error('无更新内容');
+         err.errCode = 'NO_UPDATE';
+         throw err;
+      }
+      await usersColl().doc(this.uid).update(updateData);
+      // 返回最新用户信息
+      const res = await usersColl()
+         .doc(this.uid)
+         .field({
+            username: true,
+            nickname: true,
+            avatar: true,
+            register_date: true,
+         })
+         .get();
+      return { data: { uid: this.uid, ...res.data[0] } };
+   },
+
    async list() {
       const uid = this.uid;
       const res = await itemsColl().where({ user_id: uid }).limit(500).get();
@@ -329,6 +368,7 @@ module.exports = {
          defaultRemindDays: merged.defaultRemindDays,
          enableNotify: merged.enableNotify,
          themeId: merged.themeId,
+         customHue: merged.customHue,
          updatedAt: Date.now(),
       };
       const res = await settingsColl().where({ user_id: uid }).limit(1).get();

@@ -27,6 +27,34 @@
             "navigationStyle": "custom",
             "navigationBarTitleText": "设置"
          }
+      },
+      {
+         "path": "pages/settings/account",
+         "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "账号信息"
+         }
+      },
+      {
+         "path": "pages/settings/remind",
+         "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "提醒设置"
+         }
+      },
+      {
+         "path": "pages/settings/theme",
+         "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "主题色"
+         }
+      },
+      {
+         "path": "pages/settings/about",
+         "style": {
+            "navigationStyle": "custom",
+            "navigationBarTitleText": "关于"
+         }
       }
    ],
    "globalStyle": {
