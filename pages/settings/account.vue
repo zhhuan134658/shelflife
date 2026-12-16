@@ -154,9 +154,6 @@ function onChangeAvatar() {
          try {
             uni.showLoading({ title: '上传中...' });
             const oldAvatar = userInfo.value.avatar;
-            if (oldAvatar && String(oldAvatar).startsWith('cloud://')) {
-               uniCloud.deleteFile({ fileList: [oldAvatar] }).catch(() => {});
-            }
             const fileID = await uploadAvatar(tempPath);
             if (!fileID) {
                uni.hideLoading();

@@ -14,7 +14,7 @@
             <text class="about-line">· 绿色：距离过期较远</text>
             <text class="about-line">· 橙色：进入提醒天数范围</text>
             <text class="about-line">· 红色：已经过期</text>
-            <text class="about-line muted">数据云端同步，多设备共享</text>
+            <text class="about-line muted">数据库同步，多设备共享</text>
          </view>
       </scroll-view>
    </view>

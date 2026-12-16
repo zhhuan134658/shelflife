@@ -36,6 +36,10 @@
 					</view>
 				</view>
 				<text v-if="!form.photos.length" class="photo-tip">可添加多张，方便识别包装与保质期</text>
+				<button v-if="form.photos.length" class="ocr-button" :disabled="ocrBusy" @tap="onRecognizePhoto">
+					{{ ocrBusy ? '正在识别…' : '识别第一张照片的名称和日期' }}
+				</button>
+				<text v-if="form.photos.length" class="photo-tip">识别时照片会发送到 DeepSeek</text>
 			</view>
 
 			<view class="form-card">
@@ -146,6 +150,7 @@ import {
 	normalizePhotos
 } from '@/utils/photo.js'
 import { useTheme } from '@/utils/theme.js'
+import { api } from '@/utils/api.js'
 
 const { theme, themeVars } = useTheme()
 
@@ -156,6 +161,7 @@ const editId = ref('')
 const categories = CATEGORIES
 const minDate = todayStr()
 const maxPhotos = MAX_PHOTOS
+const ocrBusy = ref(false)
 
 const form = ref({
 	name: '',
@@ -202,13 +208,46 @@ async function onAddPhotos() {
 	}
 }
 
+async function onRecognizePhoto() {
+	if (ocrBusy.value || !form.value.photos.length) return
+	ocrBusy.value = true
+	try {
+		const result = (await api('/ocr/recognize', 'POST', { photoUrl: form.value.photos[0] })).data
+		const candidateDates = !result.expiryDate ? (result.dates || []).slice(0, 6) : []
+		const summary = [
+			result.name ? `名称：${result.name}` : '未识别到商品名称',
+			result.expiryDate ? `到期日：${result.expiryDate}` : candidateDates.length ? `识别到日期：${candidateDates.join('、')}\n请从包装上确认哪个是到期日。` : '未识别到日期，请手动选择到期日。',
+			'请核对包装信息后再保存。'
+		].join('\n')
+		uni.showModal({
+			title: '图片识别结果', content: summary,
+			showCancel: !!(result.name || result.expiryDate || candidateDates.length),
+			confirmText: candidateDates.length ? '选择到期日' : result.name || result.expiryDate ? '填入表单' : '知道了',
+			success: ({ confirm }) => {
+				if (!confirm) return
+				if (result.name) form.value.name = result.name
+				if (result.expiryDate) form.value.expiryDate = result.expiryDate
+				else if (candidateDates.length) {
+					uni.showActionSheet({
+						itemList: candidateDates,
+						success: ({ tapIndex }) => { form.value.expiryDate = candidateDates[tapIndex] }
+					})
+				}
+			}
+		})
+	} catch (e) {
+		uni.showToast({ title: e?.message || '识别失败', icon: 'none' })
+	} finally {
+		ocrBusy.value = false
+	}
+}
+
 function previewAt(index) {
 	previewPhotos(form.value.photos, form.value.photos[index])
 }
 
 function removePhotoAt(index) {
 	const path = form.value.photos[index]
-	if (path) removeCloudFile(path)
 	form.value.photos = form.value.photos.filter((_, i) => i !== index)
 }
 
@@ -233,7 +272,6 @@ function validate() {
 
 async function onSave() {
 	if (!validate()) return
-	cleanupRemovedPhotos()
 	let createdAt = Date.now()
 	if (isEdit.value) {
 		try {
@@ -256,6 +294,7 @@ async function onSave() {
 	}
 	try {
 		await upsertItem(item)
+		cleanupRemovedPhotos()
 		uni.showToast({ title: '保存成功', icon: 'success' })
 		setTimeout(() => uni.navigateBack(), 500)
 	} catch {
@@ -455,6 +494,15 @@ onLoad(async (query) => {
 	font-size: 24rpx;
 	color: #94a3b8;
 	margin-top: 16rpx;
+}
+
+.ocr-button {
+	margin-top: 20rpx;
+	border: 1px solid var(--theme-primary);
+	border-radius: 16rpx;
+	background: #fff;
+	color: var(--theme-primary-deep);
+	font-size: 26rpx;
 }
 
 .preview-photo {

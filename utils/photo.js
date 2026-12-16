@@ -1,5 +1,5 @@
-/** 拍照 / 相册选择与云存储上传（支持多张） */
-import { getCachedUserInfo } from './auth.js';
+/** 拍照 / 相册选择与数据库图片上传（支持多张） */
+import { uploadImage, deleteImage } from './api.js';
 
 export const MAX_PHOTOS = 9;
 
@@ -14,24 +14,12 @@ export function isCloudFile(filePath) {
 }
 
 /**
- * 上传临时图片到 uniCloud 云存储
- * @returns {Promise<string>} fileID
+ * 上传临时图片到服务端
+ * @returns {Promise<string>} 图片 URL
  */
 export async function uploadPhotoToCloud(tempPath) {
    if (!tempPath) return '';
-   const userInfo = getCachedUserInfo();
-   const userPath = userInfo?.uid || 'guest';
-   const extMatch = String(tempPath).match(/\.(\w+)(?:\?|$)/);
-   const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
-   const safeExt = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)
-      ? ext
-      : 'jpg';
-   const cloudPath = `freshguard/${userPath}/${Date.now()}_${Math.random().toString(36).slice(2, 9)}.${safeExt}`;
-   const res = await uniCloud.uploadFile({
-      filePath: tempPath,
-      cloudPath,
-   });
-   return res.fileID || '';
+   return uploadImage(tempPath);
 }
 
 /** 单张：临时路径上传云端；已是 cloud/https 则原样返回 */
@@ -60,7 +48,7 @@ export async function removeCloudFile(filePath) {
    if (!filePath) return;
    if (isCloudFile(filePath)) {
       try {
-         await uniCloud.deleteFile({ fileList: [filePath] });
+         await deleteImage(filePath);
       } catch {
          /* ignore */
       }
@@ -72,7 +60,7 @@ export async function removeCloudFile(filePath) {
 export function removeSavedImages(filePaths) {
    (filePaths || []).forEach((p) => {
       if (isCloudFile(p)) {
-         uniCloud.deleteFile({ fileList: [p] }).catch(() => {});
+         deleteImage(p).catch(() => {});
       } else {
          removeSavedImage(p);
       }

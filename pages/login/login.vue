@@ -55,7 +55,7 @@
             <input
               class="input"
               v-model="form.password"
-              placeholder="请输入密码（至少6位）"
+              placeholder="请输入密码（至少8位）"
               placeholder-class="placeholder"
               type="password"
               :maxlength="32"
@@ -154,8 +154,8 @@ function validate() {
     uni.showToast({ title: '请输入密码', icon: 'none' });
     return false;
   }
-  if (form.password.length < 6) {
-    uni.showToast({ title: '密码至少6位', icon: 'none' });
+  if (form.password.length < 8) {
+    uni.showToast({ title: '密码至少8位', icon: 'none' });
     return false;
   }
   if (mode.value === 'register') {

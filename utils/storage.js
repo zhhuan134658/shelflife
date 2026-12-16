@@ -1,6 +1,7 @@
 import { daysUntilExpiry, getExpiryStatus } from './date.js';
-import { normalizePhotos, removeSavedImages } from './photo.js';
+import { normalizePhotos } from './photo.js';
 import { hasValidToken, goToLogin } from './auth.js';
+import { api } from './api.js';
 
 /** 清理旧版本地数据键（仅执行一次） */
 const LEGACY_KEYS = [
@@ -25,31 +26,19 @@ const DEFAULT_SETTINGS = {
    themeId: 'teal',
 };
 
-let _freshguard = null;
 let _legacyCleared = false;
 /** 今日已提醒（仅当前运行周期，不写本地） */
 let _remindedDate = '';
 let _remindedIds = [];
-
-function getFreshguard() {
-   if (!_freshguard) {
-      _freshguard = uniCloud.importObject('freshguard', { customUI: true });
-   }
-   return _freshguard;
-}
 
 function handleCloudError(e, fallbackMsg = '操作失败') {
    console.error('[freshguard]', e);
    const raw = e?.errMsg || e?.message || e?.errCode || fallbackMsg;
    const rawStr = String(raw);
    let msg = rawStr;
-   if (rawStr.includes('mongo_cell_decision_not_found')) {
-      msg = '请先上传 DB Schema 并部署 freshguard 云对象';
-   } else if (
-      rawStr.includes('USER_NOT_LOGGED_IN') ||
-      rawStr.includes('token') ||
-      rawStr.includes('uni-id-token-expired') ||
-      rawStr.includes('uni-id-check-token-failed')
+   if (
+      e?.statusCode === 401 ||
+      rawStr.includes('登录已过期')
    ) {
       uni.showToast({
          title: '登录已过期，请重新登录',
@@ -86,7 +75,7 @@ function checkAuth() {
 export async function getSettings() {
    checkAuth();
    try {
-      const res = await getFreshguard().getSettings();
+      const res = await api('/settings');
       return { ...DEFAULT_SETTINGS, ...(res.data || {}) };
    } catch (e) {
       handleCloudError(e, '加载设置失败');
@@ -96,7 +85,7 @@ export async function getSettings() {
 export async function saveSettings(settings) {
    checkAuth();
    try {
-      const res = await getFreshguard().saveSettings(settings);
+      const res = await api('/settings', 'PATCH', settings);
       return { ...DEFAULT_SETTINGS, ...(res.data || settings) };
    } catch (e) {
       handleCloudError(e, '保存设置失败');
@@ -106,7 +95,7 @@ export async function saveSettings(settings) {
 export async function getItems() {
    checkAuth();
    try {
-      const res = await getFreshguard().list();
+      const res = await api('/items');
       return res.data || [];
    } catch (e) {
       handleCloudError(e, '加载物品失败');
@@ -116,7 +105,7 @@ export async function getItems() {
 export async function getItemById(id) {
    checkAuth();
    try {
-      const res = await getFreshguard().getById(id);
+      const res = await api(`/items/${encodeURIComponent(id)}`);
       return res.data || null;
    } catch (e) {
       handleCloudError(e, '加载失败');
@@ -126,7 +115,7 @@ export async function getItemById(id) {
 export async function upsertItem(item) {
    checkAuth();
    try {
-      const res = await getFreshguard().upsert(item);
+      const res = await api(`/items/${encodeURIComponent(item.id)}`, 'PUT', item);
       return res.data || item;
    } catch (e) {
       handleCloudError(e, '保存失败');
@@ -136,7 +125,7 @@ export async function upsertItem(item) {
 export async function deleteItem(id) {
    checkAuth();
    try {
-      await getFreshguard().remove(id);
+      await api(`/items/${encodeURIComponent(id)}`, 'DELETE');
    } catch (e) {
       handleCloudError(e, '删除失败');
    }
@@ -145,7 +134,7 @@ export async function deleteItem(id) {
 export async function clearAllItems() {
    checkAuth();
    try {
-      await getFreshguard().clearAll();
+      await api('/items', 'DELETE');
    } catch (e) {
       handleCloudError(e, '清空失败');
    }
